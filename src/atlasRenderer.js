@@ -3,16 +3,15 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { disposeModel, latLon, makeCity, makeGlobe, makeRoom, makeTerminal, marketCoordinates } from './models.js';
 
 const presets = {
-  city: { factory: makeCity, camera: [24, 23, 29], target: [0, 1.75, -0.2], width: 34, height: 20 },
-  visitors: { factory: makeTerminal, camera: [11, 11.0, 15], target: [0, 0.45, -0.65], width: 16.5, height: 10.2 },
-  hotel: { factory: makeRoom, camera: [8.6, 8.0, 13], target: [0, 0.75, -0.1], width: 12.7, height: 8.2 },
-  markets: { factory: makeGlobe, camera: [9, 6, -12], target: [0, 0, 0], width: 8.7, height: 7.65 },
+  city: { factory: makeCity, camera: [24, 23, 29], portraitCamera: [30, 33, 12], target: [0, 1.75, -0.2], width: 34, portraitWidth: 29, height: 20 },
+  visitors: { factory: makeTerminal, camera: [11, 11, 15], portraitCamera: [14, 14, 8], target: [0, 0.45, -0.65], width: 16.5, portraitWidth: 14, height: 9.7 },
+  hotel: { factory: makeRoom, camera: [8.6, 8.0, 13], portraitCamera: [10, 11, 10], target: [0, 0.75, -0.1], width: 12.7, portraitWidth: 11.5, height: 8.0 },
+  markets: { factory: makeGlobe, camera: [9, 6, -12], target: [0, 0, 0], width: 8.7, portraitWidth: 7.25, height: 7.65 },
 };
 
 export function connectAtlas(frame, pins, onStatus) {
   const renderer = new T.WebGLRenderer({ alpha:true,antialias:true,powerPreference:'high-performance' });
   renderer.setClearColor(0x000000,0);
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio,1.65));
   renderer.toneMapping=T.ACESFilmicToneMapping;
   renderer.toneMappingExposure=1.25;
   renderer.shadowMap.enabled=true;
@@ -54,6 +53,7 @@ export function connectAtlas(frame, pins, onStatus) {
   let model;
   let disposed=false;
   let paused=false;
+  let drawerOpen=false;
   let lastTime=performance.now();
   let time=0;
   let cameraMove;
@@ -74,25 +74,35 @@ export function connectAtlas(frame, pins, onStatus) {
     cameraMove={from:camera.position.clone(),to,fromTarget:controls.target.clone(),target,fromZoom:camera.zoom,zoom,start:performance.now(),duration};
   }
 
+  function frameCamera(width,height) {
+    const aspect=width/height;
+    const preset=presets[view];
+    const footprint=aspect<0.85?preset.portraitWidth:preset.width;
+    const vertical=Math.max(preset.height,footprint/aspect);
+    const horizontal=vertical*aspect;
+    const sideShift=drawerOpen&&view!=='city'&&width>760?Math.min(125,width*0.11)*horizontal/width:0;
+    const upperShift=vertical*(width<=760?(drawerOpen?0.13:0.045):view==='city'?0.018:0);
+    camera.left=-horizontal/2+sideShift;
+    camera.right=horizontal/2+sideShift;
+    camera.top=vertical/2-upperShift;
+    camera.bottom=-vertical/2-upperShift;
+    camera.updateProjectionMatrix();
+    needsFrame=true;
+  }
+
   function resize() {
     const {clientWidth:width,clientHeight:height}=frame;
     if(!width||!height) return;
-    const aspect=width/height;
-    const preset=presets[view];
-    const vertical=Math.max(preset.height,preset.width/aspect);
-    camera.left=-vertical*aspect/2;
-    camera.right=vertical*aspect/2;
-    camera.top=vertical/2;
-    camera.bottom=-vertical/2;
-    camera.updateProjectionMatrix();
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio,1.65,Math.sqrt(2_800_000/(width*height))));
     renderer.setSize(width,height,false);
-    needsFrame=true;
+    frameCamera(width,height);
   }
 
   function reset() {
     const preset=presets[view];
     cameraMove=undefined;
-    camera.position.fromArray(preset.camera);
+    const portrait=frame.clientWidth/frame.clientHeight<0.85;
+    camera.position.fromArray((portrait&&preset.portraitCamera)||preset.camera);
     controls.target.fromArray(preset.target);
     camera.zoom=1;
     camera.updateProjectionMatrix();
@@ -116,6 +126,7 @@ export function connectAtlas(frame, pins, onStatus) {
   }
 
   function projectPins() {
+    const {clientWidth:width,clientHeight:height}=frame;
     for(const pin of pins.querySelectorAll('[data-anchor]')) {
       const anchor=model?.anchors[pin.dataset.anchor];
       if(!anchor) { pin.dataset.visible='false'; continue; }
@@ -124,7 +135,7 @@ export function connectAtlas(frame, pins, onStatus) {
       const front = view!=='markets' || worldPoint.dot(camera.position)>0.35;
       point.copy(worldPoint).project(camera);
       pin.dataset.visible=String(front&&Math.abs(point.x)<0.93&&Math.abs(point.y)<0.94);
-      pin.style.translate=`${(point.x+1)*0.5*frame.clientWidth}px ${(1-point.y)*0.5*frame.clientHeight}px`;
+      pin.style.translate=`${(point.x+1)*0.5*width}px ${(1-point.y)*0.5*height}px`;
     }
   }
 
@@ -213,6 +224,7 @@ export function connectAtlas(frame, pins, onStatus) {
 
   return {
     show,focus,reset,zoom,
+    setDrawerOpen(value){ drawerOpen=value; if(frame.clientWidth&&frame.clientHeight) frameCamera(frame.clientWidth,frame.clientHeight); },
     setPaused(value){ paused=value; if(value) cameraMove=undefined; },
     dispose(){
       disposed=true;

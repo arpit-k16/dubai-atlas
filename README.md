@@ -17,6 +17,7 @@ npm run dev
 
 - Switch among January–October 2026, January–August 2026, and full-year 2025.
 - Orbit and zoom the animated city, then follow a hotspot, tab, or KPI to its detailed scene. The terminal has monthly and cumulative visitor metrics. The hotel cutaway has bedroom, bathroom, and city-view hotspots. The globe has all nine DET regions and rotates toward each selected origin.
+- The 3D scene fills the browser viewport on every tab. Open Analytics to show the detail drawer, or use the fullscreen control to hide browser chrome where supported.
 - Use the detail panel to explore the same metrics with a keyboard or without WebGL. The pause button stops ambient vehicle and route animations. Reduced-motion preferences are honored on entry.
 - Export the active tourism snapshot as CSV with a source URL for every row.
 
