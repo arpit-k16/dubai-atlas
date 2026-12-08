@@ -1,6 +1,6 @@
-# Dubai Demand Monitor
+# Dubai Atlas
 
-A React analytics dashboard for Dubai’s tourism and hospitality sector. It compares published visitor totals at matching calendar cutoffs and shows how hotel occupancy and source markets changed. The default view uses the November 2026 release, with overnight arrivals through October and supporting hotel and market data through August.
+A React and Three.js analytics dashboard for Dubai’s tourism and hospitality sector. It compares published visitor totals at matching calendar cutoffs and connects visitor demand, hotel activity, and source markets to interactive 3D scenes. The default view uses the November 2026 release, with overnight arrivals through October and supporting hotel and market data through August.
 
 ## Run locally
 
@@ -13,11 +13,12 @@ npm run dev
 
 `npm run build` creates the static website in `dist/`. `npm run preview` serves that build locally. The dashboard reads a bundled snapshot and runs without API credentials.
 
-## Explore the dashboard
+## Explore the atlas
 
 - Switch among January–October 2026, January–August 2026, and full-year 2025.
-- Drag the Three.js chart to rotate it or select 2D for a flat view. Use the month buttons below the chart for keyboard access to each reported comparison.
-- Expand source markets to see all nine regions. Export the active snapshot as CSV with a source URL for every row.
+- Orbit and zoom the animated city, then follow a hotspot, tab, or KPI to its detailed scene. The terminal has monthly and cumulative visitor metrics. The hotel cutaway has bedroom, bathroom, and city-view hotspots. The globe has all nine DET regions and rotates toward each selected origin.
+- Use the detail panel to explore the same metrics with a keyboard or without WebGL. The pause button stops ambient vehicle and route animations. Reduced-motion preferences are honored on entry.
+- Export the active tourism snapshot as CSV with a source URL for every row.
 
 ## Data and calculations
 
@@ -29,4 +30,6 @@ The data in `src/data.js` was transcribed from official Dubai releases. Every va
 
 Primary sources include the [November 2026 City Briefing](https://www.dubaidet.gov.ae/en/newsroom/press-releases/det-city-briefing-2026), [August 2026 Tourism Performance Report](https://www.dubaidet.gov.ae/en/research-and-insights/tourism-performance-report-august-2026), [September 2026 hotel briefing](https://www.dubaidet.gov.ae/en/newsroom/press-releases/dubai-tourism-sector-september-2026), and [2025 annual results](https://dmo.dof.gov.ae/en/news-and-publications/latest-press-releases/dubai-s-tourism-industry-achieves-third-successive-record-breaking-year).
 
-The decorative skyline was made with built-in ImageGen and is stored at `public/dubai-skyline.webp`.
+The cutaway uses the public [Armani Deluxe Room listing](https://armanihotels.com/en/hotels/armani-hotel-dubai/rooms-and-suites/armani-deluxe-room) for its 45 m² area, king bed, separate shower and bathtub, workstation, and city view. The layout is illustrative. Occupancy and room nights cover Dubai hotels as a whole. The terminal illustrates the visitor journey while the corresponding data count international overnight visitors to Dubai. Globe routes use representative points for regions and the public-domain [Natural Earth land dataset](https://www.naturalearthdata.com/downloads/110m-physical-vectors/110m-land/).
+
+The original [Dubai Demand Monitor](https://dubai-demand-monitor-arpit.craftyquail128.chatgpt.site/) is a separate Site.
