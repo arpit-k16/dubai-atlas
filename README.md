@@ -2,6 +2,8 @@
 
 A React and Three.js analytics dashboard for Dubai’s tourism and hospitality sector. It compares published visitor totals at matching calendar cutoffs and connects visitor demand, hotel activity, and source markets to interactive 3D scenes. The default view uses the November 2026 release, with overnight arrivals through October and supporting hotel and market data through August.
 
+The companion brief covers visitor demand through October 2026, hotel performance, source markets, and proposed actions for the next 90 days. [Download the Dubai Tourism Performance Brief (PDF)](public/reports/dubai-tourism-performance-brief.pdf)
+
 ## Run locally
 
 Use Node.js 20.19+ or 22.12+.

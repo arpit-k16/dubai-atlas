@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { ArrowDownRight, ArrowLeft, ArrowUpRight, Bath, BedDouble, Building2, ChartNoAxesColumn, ChevronDown, Compass, Database, Download, ExternalLink, Globe2, Layers, MapPin, Maximize, Minimize, Minus, Move, Pause, Plane, Play, Plus, RotateCcw, ScanLine, X } from 'lucide-react';
+import { ArrowDownRight, ArrowLeft, ArrowUpRight, Bath, BedDouble, Building2, ChartNoAxesColumn, ChevronDown, Compass, Database, Download, ExternalLink, FileDown, Globe2, Layers, MapPin, Maximize, Minimize, Minus, Move, Pause, Plane, Play, Plus, RotateCcw, ScanLine, X } from 'lucide-react';
 import '@fontsource-variable/inter';
 import '@fontsource-variable/manrope';
 import { compactVisitors, downloadCsv, periods, signed, sources, yearChange } from './data.js';
@@ -9,6 +9,7 @@ import './atlas.css';
 
 const roomSource = 'https://armanihotels.com/en/hotels/armani-hotel-dubai/rooms-and-suites/armani-deluxe-room';
 const footprintSource = 'https://www.openstreetmap.org/copyright';
+const reportFilename = 'dubai-tourism-performance-brief.pdf';
 const sections = {
   city: { label: 'Map', icon: Compass, title: 'Dubai from above', area: 'Dubai, United Arab Emirates' },
   airport: { label: 'Arrivals', icon: Plane, title: 'DXB Airport', area: 'Dubai International Airport · Terminal district' },
@@ -33,6 +34,13 @@ const features = {
   bath: { icon: Bath, label: 'Bath & shower', title: 'Bathroom', description: 'Armani lists a separate shower and bathtub. Both are visible in this cutaway.' },
   window: { icon: ScanLine, label: 'City view', title: 'Window & workspace', description: 'The room listing includes a city view and a workstation. Select this marker to locate both in the model.' },
 };
+
+function ReportDownload() {
+  return <a className="report-download" href={`${import.meta.env.BASE_URL}reports/${reportFilename}`} download={reportFilename} data-pin-obstacle>
+    <FileDown size={17} aria-hidden="true" />
+    <span>Download report <small>PDF</small></span>
+  </a>;
+}
 
 function Stage({ view, focus, focusRevision, pinItems, paused, onPause, detailsOpen, onToggleDetails, onNavigate, toggleRef }) {
   const frame = useRef(null);
@@ -87,16 +95,17 @@ function Stage({ view, focus, focusRevision, pinItems, paused, onPause, detailsO
 
   return <section className={`stage stage-${view}`} aria-label={`${sections[view].area} 3D scene`}>
     <div className="stage-canvas" ref={frame} />
-    <div className="stage-top" data-pin-obstacle>
-      <h1>{sections[view].title}<span>.</span></h1>
-      <p className="stage-location"><MapPin size={13} /> {sections[view].area}</p>
+    <div className="stage-top">
+      <h1 data-pin-obstacle>{sections[view].title}<span>.</span></h1>
+      <p className="stage-location" data-pin-obstacle><MapPin size={13} /> {sections[view].area}</p>
+      {view==='city'&&<ReportDownload />}
       {route&&<nav className="stage-route" aria-label="Scene levels">
-        <button type="button" onClick={()=>onNavigate(route.back,undefined,false)}><ArrowLeft size={14} />{route.backLabel}</button>
-        {route.next&&<button type="button" className="route-next" onClick={()=>onNavigate(route.next,undefined,detailsOpen)}>{route.nextLabel}<ArrowUpRight size={15} /></button>}
+        <button type="button" data-pin-obstacle onClick={()=>onNavigate(route.back,undefined,false)}><ArrowLeft size={14} />{route.backLabel}</button>
+        {route.next&&<button type="button" className="route-next" data-pin-obstacle onClick={()=>onNavigate(route.next,undefined,detailsOpen)}>{route.nextLabel}<ArrowUpRight size={15} /></button>}
       </nav>}
       {(view==='city'||exterior)&&<div className="stage-credits">
-        <a className="imagery-credit" href={satelliteSource.url} target="_blank" rel="noreferrer">Copernicus Sentinel-2{view==='city'&&` · ${satelliteSource.date}`} <ExternalLink size={11} /></a>
-        <a className="imagery-credit" href={footprintSource} target="_blank" rel="noreferrer">© OpenStreetMap contributors <ExternalLink size={11} /></a>
+        <a className="imagery-credit" href={satelliteSource.url} target="_blank" rel="noreferrer" data-pin-obstacle>Copernicus Sentinel-2{view==='city'&&` · ${satelliteSource.date}`} <ExternalLink size={11} /></a>
+        <a className="imagery-credit" href={footprintSource} target="_blank" rel="noreferrer" data-pin-obstacle>© OpenStreetMap contributors <ExternalLink size={11} /></a>
       </div>}
     </div>
     <div className="pins" ref={pins}>
@@ -246,6 +255,7 @@ function Sources({ period, dialogRef }) {
     <div className="sources-inner">
     <div className="sources-heading"><div><p className="section-kicker">Methodology</p><h2 id="sources-title">Where the numbers come from</h2></div><button className="icon-button" type="button" aria-label="Close data sources" onClick={()=>dialogRef.current.close()}><X size={19} /></button></div>
     <p className="sources-copy">Visitor comparisons use matching cutoffs and published rounded values. Hotel and market figures carry their own reporting periods. Armani’s public room specifications describe the room, and the city model provides geographic context.</p>
+    <p className="sources-report"><ReportDownload /></p>
     <div className="source-links">{[...[...ids].map((id)=>sources[id]),...geographySources].map(([name,credit,url])=><a key={url} href={url} target="_blank" rel="noreferrer"><span>{name}<small>{credit}</small></span><ExternalLink size={14} /></a>)}</div>
     <a className="original-link" href="https://dubai-demand-monitor-arpit.craftyquail128.chatgpt.site/" target="_blank" rel="noreferrer">Original dashboard <ExternalLink size={13} /></a>
     </div>
