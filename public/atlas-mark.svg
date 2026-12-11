@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48">
+  <defs>
+    <linearGradient id="teal" x2="1" y2="1">
+      <stop stop-color="#264a4d"/>
+      <stop offset="1" stop-color="#102428"/>
+    </linearGradient>
+    <path id="rose" d="M24 7.5 28.2 19.8 39 24 28.2 28.2 24 40.5 19.8 28.2 9 24 19.8 19.8Z" transform="rotate(14 24 24)"/>
+    <mask id="dial" maskUnits="userSpaceOnUse" x="0" y="0" width="48" height="48">
+      <circle cx="24" cy="24" r="19.35" fill="white"/>
+      <use href="#rose" fill="black"/>
+    </mask>
+  </defs>
+  <circle cx="24" cy="24" r="22.4" fill="url(#teal)" stroke="#a4e1cd" stroke-width="1.65"/>
+  <g mask="url(#dial)">
+    <path d="M14.4 4H44V17.55H14.4Z" fill="#279870"/>
+    <path d="M14.4 17.55H44V30.45H14.4Z" fill="#f2f3e8"/>
+    <path d="M14.4 30.45H44V44H14.4Z" fill="#111b1c"/>
+    <path d="M4 4H14.4V44H4Z" fill="#e86158"/>
+  </g>
+  <circle cx="24" cy="24" r="19.35" fill="none" stroke="#a4e1cd" stroke-opacity=".55" stroke-width=".75"/>
+  <use href="#rose" fill="none" stroke="#a4e1cd" stroke-width=".95" stroke-linejoin="round"/>
+  <g transform="rotate(14 24 24)">
+    <path d="M24 12.8 27.05 24 24 22.5Z" fill="#f2d8a6"/>
+    <path d="M24 35.2 20.95 24 24 25.5Z" fill="#a4e1cd"/>
+  </g>
+</svg>

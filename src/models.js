@@ -1,5 +1,7 @@
 import * as T from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { mapDepth, mapPlaces, mapPosition, mapWidth } from './dubaiMap.js';
+import { aerialSurface, mappedTower } from './landmarks.js';
 
 export const marketCoordinates = {
   'Western Europe': [50, 8], 'South Asia': [23, 77], 'GCC': [22, 48],
@@ -40,27 +42,11 @@ function cylinder(group, mat, x, y, z, radius, height) {
   return mesh(group, cylinderGeometry, mat, x, y, z, radius, height, radius);
 }
 
-function shadow(group, mat, x, z, w, d, y = 0.025) {
-  mesh(group, cylinderGeometry, mat, x, y, z, w, 0.025, d);
-}
-
 function pathLine(group, points, color, opacity = 1) {
   const geometry = new T.BufferGeometry().setFromPoints(points);
   const line = new T.Line(geometry, new T.LineBasicMaterial({ color, opacity, transparent: opacity < 1 }));
   group.add(line);
   return line;
-}
-
-function instancedBoxes(group, entries, material) {
-  const instances = new T.InstancedMesh(boxGeometry, material, entries.length);
-  const transform = new T.Object3D();
-  entries.forEach(([x, y, z, w, h, d], index) => {
-    transform.position.set(x, y, z);
-    transform.scale.set(w, h, d);
-    transform.updateMatrix();
-    instances.setMatrixAt(index, transform.matrix);
-  });
-  group.add(instances);
 }
 
 function palm(group, mat, x, z, scale = 1) {
@@ -74,47 +60,6 @@ function palm(group, mat, x, z, scale = 1) {
     const leaf = mesh(base, leafGeometry, mat(i % 2 ? '#60a471' : '#367b61'), Math.cos(angle) * 0.19, 0.76, Math.sin(angle) * 0.19, 0.33, 0.095, 0.13);
     leaf.rotation.y = -angle;
     leaf.rotation.z = 0.17;
-  }
-}
-
-function building(group, mat, glass, x, z, w, d, height, color) {
-  box(group, mat('#9da79a'), x, 0.08, z, w + 0.24, 0.16, d + 0.24);
-  box(group, mat(color), x, height / 2, z, w, height, d);
-  box(group, mat('#e3e3ce'), x, height + 0.045, z, w + 0.05, 0.09, d + 0.05);
-  box(group, mat('#bbc3ae'), x - w * 0.14, height + 0.13, z, w * 0.44, 0.15, d * 0.37);
-  for (let floor = 0.38; floor < height - 0.15; floor += 0.34) {
-    for (let col = -w / 3; col <= w / 3 + 0.001; col += w / 3) {
-      glass.push([x + col, floor, z + d / 2 + 0.008, w * 0.18, 0.155, 0.029]);
-    }
-    glass.push([x + w / 2 + 0.008, floor, z, 0.03, 0.145, d * 0.7]);
-  }
-}
-
-function tower(group, mat, x, z) {
-  cylinder(group, mat('#b6bfb1'), x, 0.12, z, 2.15, 0.23);
-  cylinder(group, mat('#d9dac2'), x, 0.24, z, 1.86, 0.16);
-  const metal = mat('#91cbd4');
-  const darkMetal = mat('#5e98a7');
-  const fins = mat('#dfede3');
-  const segments = [[0.3, 2.3, 0.86], [2.3, 4.25, 0.69], [4.25, 5.9, 0.49], [5.9, 7.3, 0.32], [7.3, 8.05, 0.18], [8.05, 8.95, 0.077]];
-  segments.forEach(([bottom, top, radius], index) => {
-    const form = new T.CylinderGeometry(radius * 0.82, radius, top - bottom, 12);
-    mesh(group, form, index % 2 ? darkMetal : metal, x, (bottom + top) / 2, z);
-    cylinder(group, fins, x, bottom + 0.028, z, radius * 1.04, 0.056);
-    for (let y = bottom + 0.34; y < top - 0.16; y += 0.34) {
-      const width = T.MathUtils.lerp(radius, radius * 0.82, (y - bottom) / (top - bottom));
-      cylinder(group, fins, x, y, z, width * 1.016, 0.023);
-    }
-  });
-  for (let i = 0; i < 3; i++) {
-    const angle = i * Math.PI * 2 / 3 + 0.38;
-    const height = 5.6 - i * 0.78;
-    const wing = mesh(group, new T.CylinderGeometry(0.13, 0.54, height, 6), i % 2 ? darkMetal : metal,
-      x + Math.sin(angle) * 0.57, height / 2 + 0.23, z + Math.cos(angle) * 0.57);
-    wing.rotation.y = angle;
-    for (let y = 0.62; y < height; y += 0.28) {
-      cylinder(group, fins, wing.position.x, y, wing.position.z, T.MathUtils.lerp(0.54, 0.13, y / height), 0.021);
-    }
   }
 }
 
@@ -188,90 +133,27 @@ function car(group, mat, color) {
   return model;
 }
 
-export function makeCity() {
+export async function makeCity() {
   const world = new T.Group();
-  const mat = palette();
-  box(world, mat('#456965'), 0, -0.48, 0, 27, 0.80, 17.6);
-  box(world, mat('#36aeb2'), 0, -0.063, 0, 27.04, 0.09, 17.64);
-  const shoreline = [[-13.5,-8.8],[13.5,-8.8],[13.5,4.1],[10.2,4.1],[8.3,3.15],[5.7,3.15],[4.0,4.67],[1.4,4.67],[-0.1,3.52],[-3.35,3.52],[-5.0,5.72],[-10.4,5.72],[-13.5,4.4]];
-  const shape = new T.Shape(shoreline.map(([x,z]) => new T.Vector2(x,-z)));
-  const land = mesh(world, new T.ExtrudeGeometry(shape,{depth:0.25,bevelEnabled:false}), mat('#d6c6a1'),0,-0.14,0);
-  land.rotation.x = -Math.PI/2;
-  const boulevard = mat('#52636a');
-  const shoulder = mat('#ddd4ac');
-  const paint = mat('#e8dfb9');
-  box(world, shoulder,0,0.14,1.5,26.7,0.06,1.58);
-  box(world, boulevard,0,0.18,1.5,26.5,0.035,1.22);
-  box(world, shoulder,-5.8,0.14,-3.55,1.46,0.06,9.05);
-  box(world, boulevard,-5.8,0.18,-3.55,1.13,0.035,9.08);
-  box(world, boulevard,0,0.16,-6.0,25.2,0.043,0.96);
-  for (let x=-12.4;x<13.1;x+=0.75) {
-    box(world,paint,x,0.21,1.5,0.27,0.012,0.024);
-    box(world,paint,x,0.20,-6.0,0.27,0.012,0.023);
-  }
-  for (let z=-7.7;z<0.85;z+=0.62) box(world,paint,-5.8,0.207,z,0.02,0.012,0.23);
+  const [west,,north]=mapPosition(25.470,54.935);
+  const [east,,south]=mapPosition(24.875,55.590);
+  const [context,detail]=await Promise.all([
+    aerialSurface('dubai-context.webp',east-west,south-north),
+    aerialSurface('dubai-sentinel.webp',mapWidth,mapDepth),
+  ]);
+  context.position.set((west+east)/2,0,(north+south)/2);
+  detail.position.y=0.018;
+  world.add(context,detail);
 
-  const glass = [];
-  const colors = ['#a7bdbb','#d4cbb0','#7caeb4','#b0bdaa','#8fb8bd'];
-  const buildings = [
-    [-12.0,-4.5,1.35,1.32,2.15],[-10.1,-4.55,1.2,1.22,1.52],[-8.2,-4.5,1.2,1.25,2.55],
-    [-12.2,-2.48,1.35,1.35,1.05],[-10.3,-2.4,1.23,1.25,2.75],[-8.2,-2.32,1.15,1.3,3.37],
-    [-12.25,-0.6,1.15,1.25,1.75],[-10.15,-0.35,1.20,1.25,3.2],[-8.2,-0.25,1.22,1.26,2.35],
-    [-3.8,-4.5,1.08,1.28,2.44],[-2.0,-4.7,1.06,1.19,3.5],[0.0,-4.75,1.25,1.21,1.85],[1.98,-4.62,1.11,1.35,2.65],
-    [2.13,-2.72,1.00,1.27,2.35],[3.88,-2.8,1.20,1.37,1.89],[4.1,-0.5,1.43,1.1,2.5],
-    [7.82,-0.1,1.18,1.3,2.64],[9.62,-0.1,1.08,1.35,3.31],[11.55,-0.2,1.13,1.34,2.71],
-    [10.96,2.9,1.06,1.35,1.02],[12.55,2.8,1.08,1.12,1.7],
-    [-12,-7.35,1.35,0.93,1.4],[-10,-7.36,1.31,0.95,0.85],[-8,-7.4,1.18,1.13,1.65],
-    [-2.55,-7.4,1.34,1.05,1.4],[-0.6,-7.39,1.12,1.05,1.03],[1.4,-7.38,1.19,0.92,1.85],
-  ];
-  buildings.forEach(([x,z,w,d,h],i)=> building(world,mat,glass,x,z,w,d,h,colors[i%colors.length]));
-  instancedBoxes(world, glass, mat('#4b7e8d'));
-  tower(world,mat,-1.7,-1.85);
-  shadow(world,mat('#b9ad8c'),-0.8,-0.86,2.05,0.71,0.133);
-  shadow(world,mat('#54c3c0'),-0.3,0.15,1.77,0.65,0.156);
-  shadow(world,mat('#359d9f'),-0.28,0.15,1.56,0.53,0.172);
-  for (let i=0;i<8;i++) {
-    const x=-4.1+i*1.63;
-    if (x<4.7) palm(world,mat,x,2.82,0.86);
-    palm(world,mat,-12.15+i*0.95,3.65+(i%2)*0.4,0.89);
-  }
-  for (const [x,z] of [[-6.9,-4.4],[-6.75,-3.5],[-6.7,-2.5],[4.8,-5],[5.1,-2.0],[6.1,2.75],[7.1,2.75],[8.05,2.75],[-11.55,0.6]]) palm(world,mat,x,z,0.8);
-  for(let i=0;i<5;i++) {
-    box(world,mat('#bbac8a'),-10.9+i*1.14,0.1,5.46,0.09,0.1,1.42);
-    const hull = mesh(world,sphereGeometry,mat('#e9eece'),-10.68+i*1.14,0.08,6.02+(i%2)*0.5,0.10,0.07,0.38);
-    hull.rotation.y = 0.08;
-  }
-  for (let i=0;i<40;i++) {
-    const x = -12.8 + (i * 2.183) % 26;
-    const z = 6.05 + (i * 1.319) % 2.43;
-    const a = 0.14 + (i%5)*0.11;
-    pathLine(world, [new T.Vector3(x-a,0.002,z), new T.Vector3(x+a,0.002,z)],'#9cf7df',0.35);
-  }
-  const airport = new T.Group();
-  airport.position.set(8.6,0.14,-4.2);
-  airport.scale.setScalar(0.75);
-  world.add(airport);
-  const fly = terminal(airport,mat);
-  const cars = ['#e6e0c9','#1e8497','#c56245','#edb475','#b5a4d7','#dbe1d4'].map((c)=>car(world,mat,c));
-  const boat = new T.Group();
-  world.add(boat);
-  mesh(boat,sphereGeometry,mat('#faf3db'),0,0.1,0,0.58,0.11,0.15);
-  box(boat,mat('#b9d9cb'),0.035,0.21,0,0.37,0.13,0.18);
-  pathLine(boat,[new T.Vector3(-0.31,0.015,-0.11),new T.Vector3(-1.2,0.015,-0.21)],'#a9f3dd',0.6);
-  pathLine(boat,[new T.Vector3(-0.31,0.015,0.11),new T.Vector3(-1.2,0.015,0.21)],'#a9f3dd',0.6);
-  return {
-    world, anchors: { hotel: [-1.7,7.1,-1.85], visitors: [8.9,3.11,-4.9], markets: [-7.25,1.0,5.5] },
-    update(time) {
-      fly(time);
-      cars.forEach((model,index)=> {
-        const travel = ((time*(1.05+index%3*0.14)+index*4.15)%25.5)-12.75;
-        const direction = index%2 ? -1 : 1;
-        model.position.set(travel*direction,0.19,index<4?1.5+0.31*direction:-6+0.22*direction);
-        model.rotation.y=-Math.PI*direction/2;
-      });
-      boat.position.set(-12.3+(time*0.56+3)%24,0.02,7.45+Math.sin(time*0.48)*0.26);
-    },
-  };
+  const tower = mapPosition(25.1972,55.2744,1.04);
+  const airport = mapPosition(25.2528,55.3644,0.10);
+  const structure=mappedTower(0.00119);
+  structure.position.set(tower[0],0.022,tower[2]);
+  world.add(structure);
+
+  const locations = Object.fromEntries(mapPlaces.map(({id,latitude,longitude})=>
+    [id,mapPosition(latitude,longitude,0.08)]));
+  return {world,anchors:{tower,airport,...locations}};
 }
 
 export function makeTerminal() {
@@ -309,6 +191,20 @@ export function makeTerminal() {
       });
     },
   };
+}
+
+function roundedOutline(path, width, length, radius) {
+  const x=width/2, y=length/2;
+  path.moveTo(-x+radius,-y);
+  path.lineTo(x-radius,-y);
+  path.quadraticCurveTo(x,-y,x,-y+radius);
+  path.lineTo(x,y-radius);
+  path.quadraticCurveTo(x,y,x-radius,y);
+  path.lineTo(-x+radius,y);
+  path.quadraticCurveTo(-x,y,-x,y-radius);
+  path.lineTo(-x,-y+radius);
+  path.quadraticCurveTo(-x,-y,-x+radius,-y);
+  return path;
 }
 
 export function makeRoom() {
@@ -377,9 +273,13 @@ export function makeRoom() {
 
   box(world,stone,1.79,0.53,0.36,0.13,1.04,3.85);
   box(world,glass,1.79,1.41,0.29,0.052,0.79,3.70);
-  rounded(world,ivory,3.57,0.28,0.97,0.97,0.49,1.88,0.19);
-  rounded(world,mat('#b6aa9b'),3.57,0.526,0.97,0.72,0.032,1.62,0.014);
-  rounded(world,mat('#e8e0d0'),3.57,0.55,0.97,0.58,0.018,1.45,0.008);
+  rounded(world,ivory,3.57,0.19,0.97,0.93,0.31,1.84,0.15);
+  const rim=roundedOutline(new T.Shape(),0.97,1.88,0.20);
+  rim.holes.push(roundedOutline(new T.Path(),0.70,1.61,0.15));
+  const ceramic=new T.ExtrudeGeometry(rim,{depth:0.16,bevelEnabled:true,bevelThickness:0.026,bevelSize:0.024,bevelSegments:2,curveSegments:5});
+  mesh(world,ceramic,white,3.57,0.32,0.97).rotation.x=-Math.PI/2;
+  rounded(world,mat('#bcb5a4'),3.57,0.346,0.97,0.67,0.036,1.57,0.015);
+  cylinder(world,trim,3.57,0.369,1.50,0.033,0.014);
   cylinder(world,trim,3.57,0.61,0.11,0.024,0.18);
   box(world,trim,3.57,0.687,0.21,0.046,0.041,0.23);
   box(world,stone,3.42,0.08,-1.39,1.37,0.11,1.68);

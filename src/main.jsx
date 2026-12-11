@@ -1,17 +1,31 @@
 import { useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { ArrowDownRight, ArrowLeft, ArrowUpRight, Bath, BedDouble, Building2, ChartNoAxesColumn, ChevronDown, Compass, Database, Download, ExternalLink, Globe2, MapPin, Maximize, Minimize, Minus, Move, Pause, Plane, Play, Plus, RotateCcw, ScanLine, X } from 'lucide-react';
+import { ArrowDownRight, ArrowLeft, ArrowUpRight, Bath, BedDouble, Building2, ChartNoAxesColumn, ChevronDown, Compass, Database, Download, ExternalLink, Globe2, Layers, MapPin, Maximize, Minimize, Minus, Move, Pause, Plane, Play, Plus, RotateCcw, ScanLine, X } from 'lucide-react';
 import '@fontsource-variable/inter';
 import '@fontsource-variable/manrope';
 import { compactVisitors, downloadCsv, periods, signed, sources, yearChange } from './data.js';
+import { mapPlaces, photographs, satelliteSource } from './dubaiMap.js';
 import './atlas.css';
 
 const roomSource = 'https://armanihotels.com/en/hotels/armani-hotel-dubai/rooms-and-suites/armani-deluxe-room';
+const footprintSource = 'https://www.openstreetmap.org/copyright';
 const sections = {
-  city: { label: 'City', icon: Compass, title: 'Dubai in motion', area: 'Dubai, United Arab Emirates' },
-  visitors: { label: 'Arrivals', icon: Plane, title: 'Arrivals terminal', area: 'International overnight visitors' },
-  hotel: { label: 'Hotel', icon: Building2, title: 'Burj Khalifa', area: 'Armani Hotel Dubai · Illustrative room layout' },
+  city: { label: 'Map', icon: Compass, title: 'Dubai from above', area: 'Dubai, United Arab Emirates' },
+  airport: { label: 'Arrivals', icon: Plane, title: 'DXB Airport', area: 'Dubai International Airport · Terminal district' },
+  visitors: { title: 'Arrivals terminal', area: 'DXB · Illustrative terminal cutaway' },
+  tower: { label: 'Hotel', icon: Building2, title: 'Burj Khalifa', area: 'Downtown Dubai · 828 m' },
+  hotel: { title: 'Armani Deluxe Room', area: 'Burj Khalifa · Illustrative room cutaway' },
   markets: { label: 'Markets', icon: Globe2, title: 'Source markets', area: 'International visitor origins · Schematic routes' },
+};
+const sceneFragments={city:'',airport:'#dxb',visitors:'#arrivals',tower:'#burj-khalifa',hotel:'#hotel',markets:'#markets'};
+const readScene=()=>Object.keys(sceneFragments).find((scene)=>sceneFragments[scene]===window.location.hash)??'city';
+const tabs=[['city'],['airport','visitors'],['tower','hotel'],['markets']];
+const routes={
+  airport:{back:'city',backLabel:'Dubai map',next:'visitors',nextLabel:'Enter arrivals terminal'},
+  visitors:{back:'airport',backLabel:'Airport exterior'},
+  tower:{back:'city',backLabel:'Dubai map',next:'hotel',nextLabel:'Enter hotel room'},
+  hotel:{back:'tower',backLabel:'Tower exterior'},
+  markets:{back:'city',backLabel:'Dubai map'},
 };
 
 const features = {
@@ -20,7 +34,7 @@ const features = {
   window: { icon: ScanLine, label: 'City view', title: 'Window & workspace', description: 'The room listing includes a city view and a workstation. Select this marker to locate both in the model.' },
 };
 
-function Stage({ view, focus, pinItems, paused, onPause, detailsOpen, onToggleDetails }) {
+function Stage({ view, focus, focusRevision, pinItems, paused, onPause, detailsOpen, onToggleDetails, onNavigate, toggleRef }) {
   const frame = useRef(null);
   const pins = useRef(null);
   const engine = useRef(null);
@@ -28,6 +42,12 @@ function Stage({ view, focus, pinItems, paused, onPause, detailsOpen, onToggleDe
   const latest = useRef({ view, focus, paused, detailsOpen });
   latest.current = { view, focus, paused, detailsOpen };
   const [status, setStatus] = useState('loading');
+  const [attempt, setAttempt] = useState(0);
+  const [mapFlat, setMapFlat] = useState(false);
+  const route=routes[view];
+  const exterior=view==='tower'||view==='airport';
+  const flatRef=useRef(mapFlat);
+  flatRef.current=mapFlat;
 
   useEffect(() => {
     let canceled=false;
@@ -38,10 +58,11 @@ function Stage({ view, focus, pinItems, paused, onPause, detailsOpen, onToggleDe
       previous.current=state.view;
       engine.current.setPaused(state.paused);
       engine.current.setDrawerOpen(state.detailsOpen);
+      if(flatRef.current) engine.current.setMapFlat(true);
       engine.current.show(state.view,state.focus);
     }).catch(()=> { if(!canceled) setStatus('unavailable'); });
     return ()=> { canceled=true; engine.current?.dispose(); engine.current=null; };
-  },[]);
+  },[attempt]);
 
   useEffect(()=> {
     if(!engine.current) return;
@@ -49,37 +70,66 @@ function Stage({ view, focus, pinItems, paused, onPause, detailsOpen, onToggleDe
       previous.current=view;
       engine.current.show(view,focus);
     } else engine.current.focus(focus);
-  },[view,focus]);
+  },[view,focus,focusRevision]);
   useEffect(()=>engine.current?.setPaused(paused),[paused]);
   useEffect(()=>engine.current?.setDrawerOpen(detailsOpen),[detailsOpen]);
+  useEffect(()=>engine.current?.refreshPins(),[pinItems]);
+
+  function retry() {
+    setStatus('loading');
+    setAttempt((count)=>count+1);
+  }
+
+  function toggleMapView() {
+    engine.current?.setMapFlat(!mapFlat);
+    setMapFlat(!mapFlat);
+  }
 
   return <section className={`stage stage-${view}`} aria-label={`${sections[view].area} 3D scene`}>
     <div className="stage-canvas" ref={frame} />
-    <div className="stage-top">
+    <div className="stage-top" data-pin-obstacle>
       <h1>{sections[view].title}<span>.</span></h1>
       <p className="stage-location"><MapPin size={13} /> {sections[view].area}</p>
+      {route&&<nav className="stage-route" aria-label="Scene levels">
+        <button type="button" onClick={()=>onNavigate(route.back,undefined,false)}><ArrowLeft size={14} />{route.backLabel}</button>
+        {route.next&&<button type="button" className="route-next" onClick={()=>onNavigate(route.next,undefined,detailsOpen)}>{route.nextLabel}<ArrowUpRight size={15} /></button>}
+      </nav>}
+      {(view==='city'||exterior)&&<div className="stage-credits">
+        <a className="imagery-credit" href={satelliteSource.url} target="_blank" rel="noreferrer">Copernicus Sentinel-2{view==='city'&&` · ${satelliteSource.date}`} <ExternalLink size={11} /></a>
+        <a className="imagery-credit" href={footprintSource} target="_blank" rel="noreferrer">© OpenStreetMap contributors <ExternalLink size={11} /></a>
+      </div>}
     </div>
     <div className="pins" ref={pins}>
       {pinItems.map(({ id, icon:Icon, label, value, onClick, selected, compact, color })=>
         <button key={`${view}-${id}`} type="button" data-anchor={id} className={`scene-pin ${compact?'pin-compact':''} ${selected?'pin-selected':''} ${color??''}`}
-          onClick={onClick} aria-label={value?`${label}, ${value}`:label} aria-pressed={view==='city'?undefined:selected} title={label}>
+          onClick={onClick} aria-label={value?`${label}, ${value}`:label} aria-pressed={selected} title={label}>
           <span className="pin-symbol"><Icon size={compact?11:15} /></span>
           <span className="pin-copy"><small>{label}</small>{value&&<strong>{value}</strong>}</span>
-          {view==='city'&&<ArrowUpRight size={13} className="pin-arrow" />}
+          {(view==='city'||exterior)&&<ArrowUpRight size={13} className="pin-arrow" />}
         </button>)}
+      {view==='city'&&mapPlaces.map(({id,name})=><span key={id} className="scene-pin map-place" data-anchor={id}><span />{name}</span>)}
     </div>
-    {status!=='ready'&&<div className="scene-state" role="status">{status==='loading'?'Loading 3D scene…':'3D is unavailable in this browser. Open Analytics to explore the data.'}</div>}
-    <div className="stage-bottom">
-      {status==='ready'&&<span className="drag-hint"><Move size={13} /> Drag to orbit</span>}
+    {status!=='ready'&&<div className="scene-state"><p role="status">{status==='loading'?'Loading 3D scene…':'The 3D scene couldn’t load. The data is available in Analytics.'}</p>{status==='unavailable'&&<button type="button" onClick={retry}><RotateCcw size={15} /> Retry 3D</button>}</div>}
+    <div className="stage-bottom" data-pin-obstacle>
+      {status==='ready'&&<span className="drag-hint"><Move size={13} /> {view==='city'&&mapFlat?'Drag to pan':'Drag to orbit'}</span>}
       <div className="camera-tools" role="group" aria-label="3D camera controls">
+        {view==='city'&&<button type="button" title={mapFlat?'Tilt the map':'Show north-up map'} aria-label="North-up map" aria-pressed={mapFlat} disabled={status!=='ready'} onClick={toggleMapView}><Layers size={16} /></button>}
         <button type="button" title="Zoom out" aria-label="Zoom out" disabled={status!=='ready'} onClick={()=>engine.current?.zoom(1/1.19)}><Minus size={18} /></button>
         <button type="button" title="Zoom in" aria-label="Zoom in" disabled={status!=='ready'} onClick={()=>engine.current?.zoom(1.19)}><Plus size={18} /></button>
         <button type="button" title="Reset camera" aria-label="Reset camera" disabled={status!=='ready'} onClick={()=>engine.current?.reset()}><RotateCcw size={15} /></button>
         <button type="button" title={paused?'Play scene motion':'Pause scene motion'} aria-label={paused?'Play scene motion':'Pause scene motion'} disabled={status!=='ready'} onClick={onPause}>{paused?<Play size={15} />:<Pause size={15} />}</button>
       </div>
-      <button type="button" className="analytics-toggle" aria-expanded={detailsOpen} aria-controls="analytics-panel" onClick={onToggleDetails}><ChartNoAxesColumn size={16} /><span>Analytics</span></button>
+      <button type="button" className="analytics-toggle" ref={toggleRef} aria-expanded={detailsOpen} aria-controls="analytics-panel" onClick={onToggleDetails}><ChartNoAxesColumn size={16} /><span>Analytics</span></button>
     </div>
   </section>;
+}
+
+function LocationPhoto({ place }) {
+  const photo=photographs[place];
+  return <figure className="location-photo">
+    <img src={`${import.meta.env.BASE_URL}${photo.asset}`} alt={photo.alt} loading="lazy" decoding="async" />
+    <figcaption><strong>{photo.title}</strong><span><a href={photo.url} target="_blank" rel="noreferrer">{photo.credit}</a>{photo.license&&<> · <a href={photo.license} target="_blank" rel="noreferrer">License</a></>}</span></figcaption>
+  </figure>;
 }
 
 function OverviewPanel({ period, periodKey, go }) {
@@ -88,8 +138,8 @@ function OverviewPanel({ period, periodKey, go }) {
   const occupancy=period.occupancy.at(-1);
   const leader=period.markets[0];
   const entries=[
-    ['visitors','Visitor demand',`${compactVisitors(latest.current)} overnight visitors`,period.label],
-    ['hotel','Hotel performance',`${occupancy.value}% hotel occupancy`,occupancy.label],
+    ['airport','Visitor demand',`${compactVisitors(latest.current)} overnight visitors`,period.label],
+    ['tower','Hotel performance',`${occupancy.value}% hotel occupancy`,occupancy.label],
     ['markets','Source markets',`${leader.name} · ${leader.value}%`,period.marketPeriod],
   ];
   return <div className="panel-content">
@@ -103,8 +153,20 @@ function OverviewPanel({ period, periodKey, go }) {
     <p className="overview-insight">{period.insight}</p>
     <div className="explore-list">{entries.map(([id,label,value,dates])=> {
       const Icon=sections[id].icon;
-      return <button key={id} type="button" onClick={()=>go(id)}><span className={`explore-icon ${id}`}><Icon size={17} /></span><span><strong>{label}</strong><small>{value}</small><span className="sr-only">{dates}</span></span><ArrowUpRight size={15} /></button>;
+      return <button key={id} type="button" onClick={()=>go(id,undefined,id==='markets')}><span className={`explore-icon ${id}`}><Icon size={17} /></span><span><strong>{label}</strong><small>{value}</small><span className="sr-only">{dates}</span></span><ArrowUpRight size={15} /></button>;
     })}</div>
+  </div>;
+}
+
+function LandmarkPanel({ view, go }) {
+  const tower=view==='tower';
+  const {next,nextLabel}=routes[view];
+  const Icon=sections[view].icon;
+  return <div className="panel-content">
+    <h2>{sections[view].title}</h2>
+    <p className="subline">{tower?'The exterior uses mapped outlines and heights for the tower’s stepped wings and 828 m spire.':'Six mapped terminal and concourse footprints sit over satellite imagery of Dubai International Airport.'}</p>
+    <div className="explore-list"><button type="button" onClick={()=>go(next)}><span className={`explore-icon ${view}`}><Icon size={17} /></span><strong>{nextLabel}</strong><ArrowUpRight size={15} /></button></div>
+    <LocationPhoto place={tower?'hotel':'visitors'} />
   </div>;
 }
 
@@ -133,6 +195,7 @@ function VisitorPanel({ period, selected, onSelect, metric, setMetric }) {
     </>}
     <div className="data-link"><a href={sources[metric==='month'?period.monthly.source:row.sources[0]][2]} target="_blank" rel="noreferrer">View official Dubai report <ExternalLink size={13} /></a></div>
     <p className="context-note">The terminal illustrates the arrival journey. These totals cover the emirate.</p>
+    <LocationPhoto place="visitors" />
   </div>;
 }
 
@@ -151,6 +214,7 @@ function HotelPanel({ period, feature, onFeature, metric, setMetric }) {
     {metric==='occupancy'?<div className="horizontal-bars occupancy">{period.occupancy.map((item,index)=><div className="bar-row" key={item.label}><span>{item.label}</span><i><b style={{width:`${item.value}%`,background:index?'#83dec5':'#a5a58c'}} /></i><strong>{item.value}%</strong></div>)}</div>:
     <p className="room-night"><strong>{compactVisitors(period.roomNights.value)}</strong> occupied room nights · {period.roomNights.label}</p>}
     <p className="context-note">Hotel activity covers all reporting hotels in Dubai.</p>
+    <LocationPhoto place="hotel" />
   </div>;
 }
 
@@ -171,11 +235,18 @@ function MarketPanel({ period, selected, onSelect }) {
 
 function Sources({ period, dialogRef }) {
   const ids = new Set([period.monthly.source,period.markets[0].source,...period.occupancy.map((row)=>row.source),period.roomNights.source,...period.checkpoints.flatMap((row)=>row.sources)]);
+  const geographySources=[
+    ['Armani Deluxe Room','Armani Hotel Dubai',roomSource],
+    ['OpenStreetMap','Tower and airport building geometry · Open Database License',footprintSource],
+    ['Dubai satellite imagery','Contains modified Copernicus Sentinel data, 2026',satelliteSource.url],
+    ['Natural Earth','Public-domain globe coastline','https://www.naturalearthdata.com/downloads/110m-physical-vectors/110m-land/'],
+    [photographs.hotel.title,`${photographs.hotel.credit} · resized`,photographs.hotel.url],
+  ];
   return <dialog id="sources" className="sources" ref={dialogRef} aria-labelledby="sources-title" onClick={(event)=>{if(event.target===event.currentTarget) dialogRef.current.close();}}>
     <div className="sources-inner">
     <div className="sources-heading"><div><p className="section-kicker">Methodology</p><h2 id="sources-title">Where the numbers come from</h2></div><button className="icon-button" type="button" aria-label="Close data sources" onClick={()=>dialogRef.current.close()}><X size={19} /></button></div>
     <p className="sources-copy">Visitor comparisons use matching cutoffs and published rounded values. Hotel and market figures carry their own reporting periods. Armani’s public room specifications describe the room, and the city model provides geographic context.</p>
-    <div className="source-links">{[...ids].map((id)=>{const [name,date,url]=sources[id];return <a key={id} href={url} target="_blank" rel="noreferrer"><span>{name}<small>{date}</small></span><ExternalLink size={14} /></a>;})}<a href={roomSource} target="_blank" rel="noreferrer"><span>Armani Deluxe Room<small>Armani Hotel Dubai</small></span><ExternalLink size={14} /></a><a href="https://www.naturalearthdata.com/downloads/110m-physical-vectors/110m-land/" target="_blank" rel="noreferrer"><span>Natural Earth<small>Public-domain globe coastline</small></span><ExternalLink size={14} /></a></div>
+    <div className="source-links">{[...[...ids].map((id)=>sources[id]),...geographySources].map(([name,credit,url])=><a key={url} href={url} target="_blank" rel="noreferrer"><span>{name}<small>{credit}</small></span><ExternalLink size={14} /></a>)}</div>
     <a className="original-link" href="https://dubai-demand-monitor-arpit.craftyquail128.chatgpt.site/" target="_blank" rel="noreferrer">Original dashboard <ExternalLink size={13} /></a>
     </div>
   </dialog>;
@@ -184,66 +255,105 @@ function Sources({ period, dialogRef }) {
 function App() {
   const [periodKey,setPeriodKey]=useState('oct-2026');
   const period=periods[periodKey];
-  const [view,setView]=useState('city');
+  const [view,setView]=useState(readScene);
   const [detailsOpen,setDetailsOpen]=useState(false);
   const [fullscreen,setFullscreen]=useState(false);
   const sourceDialog=useRef(null);
+  const analyticsDrawer=useRef(null);
+  const analyticsToggle=useRef(null);
   const [paused,setPaused]=useState(()=>window.matchMedia('(prefers-reduced-motion: reduce)').matches);
   const [selectedCheckpoint,setSelectedCheckpoint]=useState(period.checkpoints.length-1);
   const [visitorMetric,setVisitorMetric]=useState('cumulative');
   const [hotelMetric,setHotelMetric]=useState('occupancy');
   const [roomFeature,setRoomFeature]=useState('bed');
   const [market,setMarket]=useState('Western Europe');
-  const [exportStatus,setExportStatus]=useState('');
+  const [focusRevision,setFocusRevision]=useState(0);
+  const [notice,setNotice]=useState(null);
   const latest=period.checkpoints.at(-1);
   const hotel=period.occupancy.at(-1);
   const visitor=period.checkpoints[selectedCheckpoint];
-  const activeFocus={city:'',visitors:visitorMetric,hotel:roomFeature,markets:market}[view];
+  const activeFocus={visitors:visitorMetric,hotel:roomFeature,markets:market}[view]??'';
 
   useEffect(()=> {
     const onFullscreenChange=()=>setFullscreen(Boolean(document.fullscreenElement));
-    const onEscape=(event)=> { if(event.key==='Escape'&&!sourceDialog.current?.open) setDetailsOpen(false); };
+    const onEscape=(event)=> { if(event.key==='Escape'&&!sourceDialog.current?.open) closeAnalytics(); };
+    const onLocationChange=()=>{
+      setView(readScene());
+      closeAnalytics();
+    };
     document.addEventListener('fullscreenchange',onFullscreenChange);
     document.addEventListener('keydown',onEscape);
+    window.addEventListener('popstate',onLocationChange);
+    window.addEventListener('hashchange',onLocationChange);
     return ()=> {
       document.removeEventListener('fullscreenchange',onFullscreenChange);
       document.removeEventListener('keydown',onEscape);
+      window.removeEventListener('popstate',onLocationChange);
+      window.removeEventListener('hashchange',onLocationChange);
     };
   },[]);
+
+  useEffect(()=> {
+    if(!notice) return;
+    const timer=window.setTimeout(()=>setNotice(null),4500);
+    return ()=>window.clearTimeout(timer);
+  },[notice]);
+
+  function closeAnalytics() {
+    if(analyticsDrawer.current?.contains(document.activeElement)) analyticsToggle.current?.focus({preventScroll:true});
+    setDetailsOpen(false);
+  }
 
   async function toggleFullscreen() {
     try {
       if(document.fullscreenElement) await document.exitFullscreen();
       else await document.documentElement.requestFullscreen();
     } catch {
-      setExportStatus('Browser fullscreen is unavailable. The scene fills the page.');
+      setNotice({text:'Browser fullscreen is unavailable. The scene fills the page.'});
     }
   }
 
   function onPeriodChange(key) {
     setPeriodKey(key);
     setSelectedCheckpoint(periods[key].checkpoints.length-1);
-    setExportStatus('');
+    setNotice(null);
   }
 
   function go(destination,metric,showDetails=true) {
-    if(destination==='visitors') setVisitorMetric(metric??'cumulative');
-    if(destination==='hotel') setHotelMetric(metric??'occupancy');
-    setView(destination);
-    setDetailsOpen(showDetails);
+    if(metric&&(destination==='airport'||destination==='visitors')) setVisitorMetric(metric);
+    if(metric&&(destination==='tower'||destination==='hotel')) setHotelMetric(metric);
+    if(destination!==view) {
+      const url=new URL(window.location.href);
+      url.hash=sceneFragments[destination];
+      window.history.pushState(null,'',url);
+      setView(destination);
+    }
+    if(showDetails) setDetailsOpen(true);
+    else closeAnalytics();
   }
 
   function showDetail(setter,value) {
     setter(value);
+    setFocusRevision((revision)=>revision+1);
     setDetailsOpen(true);
+  }
+
+  function exportData() {
+    try {
+      downloadCsv(period,periodKey);
+      setNotice({text:`CSV export started · ${period.label}`});
+    } catch {
+      setNotice({text:'The CSV export couldn’t start.'});
+    }
   }
 
   const pins = {
     city: [
-      {id:'hotel',icon:Building2,label:'Burj Khalifa room',value:`${hotel.value}% city occupancy`,color:'gold-pin',onClick:()=>go('hotel')},
-      {id:'visitors',icon:Plane,label:'Visitor demand',value:compactVisitors(latest.current),onClick:()=>go('visitors')},
-      {id:'markets',icon:Globe2,label:'Source markets',value:`${period.markets[0].value}% · ${period.markets[0].name}`,onClick:()=>go('markets')},
+      {id:'tower',icon:Building2,label:'Burj Khalifa',value:`${hotel.value}% city occupancy`,color:'gold-pin',onClick:()=>go('tower',undefined,false)},
+      {id:'airport',icon:Plane,label:'DXB Airport',value:`${compactVisitors(latest.current)} city visitors`,onClick:()=>go('airport',undefined,false)},
     ],
+    tower: [{id:'hotel',icon:Building2,label:'Armani Hotel',value:'Deluxe room',color:'gold-pin',onClick:()=>go('hotel',undefined,detailsOpen)}],
+    airport: [{id:'visitors',icon:Plane,label:'DXB Terminal 3',value:'Arrivals cutaway',onClick:()=>go('visitors',undefined,detailsOpen)}],
     visitors: [
       {id:'cumulative',icon:Plane,label:'Year-to-date visitors',value:compactVisitors(visitor.current),selected:visitorMetric==='cumulative',onClick:()=>showDetail(setVisitorMetric,'cumulative')},
       {id:'month',icon:Plane,label:period.monthly.label,value:`${period.monthly.approximate?'≈':''}${compactVisitors(period.monthly.value)}`,selected:visitorMetric==='month',onClick:()=>showDetail(setVisitorMetric,'month')},
@@ -253,40 +363,44 @@ function App() {
   };
 
   const kpis=[
-    [Plane,'Overnight visitors',compactVisitors(latest.current),period.label,'visitors','cumulative'],
-    [MapPin,'Monthly arrivals',`${period.monthly.approximate?'≈':''}${compactVisitors(period.monthly.value)}`,period.monthly.label,'visitors','month'],
-    [Building2,'Hotel occupancy',`${hotel.value}%`,hotel.label,'hotel','occupancy'],
-    [BedDouble,'Occupied room nights',compactVisitors(period.roomNights.value),period.roomNights.label,'hotel','nights'],
+    [Plane,'Overnight visitors',compactVisitors(latest.current),period.label,'airport','visitors','cumulative'],
+    [MapPin,'Monthly arrivals',`${period.monthly.approximate?'≈':''}${compactVisitors(period.monthly.value)}`,period.monthly.label,'airport','visitors','month'],
+    [Building2,'Hotel occupancy',`${hotel.value}%`,hotel.label,'tower','hotel','occupancy'],
+    [BedDouble,'Occupied room nights',compactVisitors(period.roomNights.value),period.roomNights.label,'tower','hotel','nights'],
   ];
 
   return <>
-    <a className="skip-link" href="#atlas">Skip to 3D scene</a>
+    <a className="skip-link" href="#atlas" onClick={(event)=>{event.preventDefault();document.getElementById('atlas').focus({preventScroll:true});}}>Skip to 3D scene</a>
     <header className="masthead">
-        <a href="#atlas" onClick={()=>go('city',undefined,false)} className="brand" aria-label="Dubai Atlas overview"><span className="brand-icon"><Compass size={22} strokeWidth={1.7} /></span><strong>Dubai Atlas</strong></a>
-        <nav className="scene-tabs" aria-label="3D destinations">
-          {Object.entries(sections).map(([id,{label,icon:Icon}])=><button key={id} type="button" aria-pressed={view===id} onClick={()=>go(id,undefined,false)}><Icon size={16} />{label}</button>)}
+        <a href="./" onClick={(event)=>{if(event.metaKey||event.ctrlKey||event.shiftKey||event.altKey) return;event.preventDefault();go('city',undefined,false);}} className="brand" aria-label="Dubai Atlas overview" data-pin-obstacle>
+          <img className="brand-icon" src={`${import.meta.env.BASE_URL}atlas-mark.svg`} width="42" height="42" alt="" />
+          <strong>Dubai <span>Atlas</span></strong>
+        </a>
+        <nav className="scene-tabs" aria-label="3D destinations" data-pin-obstacle>
+          {tabs.map(([id,child])=>{const {label,icon:Icon}=sections[id];return <button key={id} type="button" aria-pressed={view===id||view===child} onClick={()=>go(id,undefined,false)}><Icon size={16} />{label}</button>;})}
         </nav>
-        <div className="header-tools">
+        <div className="header-tools" data-pin-obstacle>
           <button className="icon-button" type="button" title="Data sources" aria-label="Data sources" onClick={()=>sourceDialog.current?.showModal()}><Database size={17} /></button>
           <label className="period-control"><span className="sr-only">Reporting period</span><select value={periodKey} onChange={(event)=>onPeriodChange(event.target.value)}>{Object.entries(periods).map(([key,item])=><option value={key} key={key}>{item.label}</option>)}</select><ChevronDown size={15} /></label>
-          <button type="button" className="icon-button export-button" aria-label="Export CSV" title="Export CSV" onClick={()=>{downloadCsv(period,periodKey);setExportStatus(`CSV exported for ${period.label}`);}}><Download size={17} /></button>
+          <button type="button" className="icon-button export-button" aria-label="Export CSV" title="Export CSV" onClick={exportData}><Download size={17} /></button>
           {document.fullscreenEnabled&&<button className="icon-button" type="button" title={fullscreen?'Exit browser fullscreen':'Enter browser fullscreen'} aria-label={fullscreen?'Exit browser fullscreen':'Enter browser fullscreen'} onClick={toggleFullscreen}>{fullscreen?<Minimize size={17} />:<Maximize size={17} />}</button>}
         </div>
     </header>
-    <span className="sr-only" role="status">{exportStatus}</span>
+    <span className="sr-only" role="status">{notice?.text}</span>
+    {notice&&<div className="toast" aria-hidden="true" data-pin-obstacle>{notice.text}</div>}
     <main className="atlas-experience" id="atlas" tabIndex={-1}>
-        <Stage view={view} focus={activeFocus} pinItems={pins[view]} paused={paused} onPause={()=>setPaused(!paused)} detailsOpen={detailsOpen} onToggleDetails={()=>setDetailsOpen(!detailsOpen)} />
-        <aside id="analytics-panel" className="information-panel" aria-label="Analytics details" hidden={!detailsOpen}>
+        <Stage view={view} focus={activeFocus} focusRevision={focusRevision} pinItems={pins[view]} paused={paused} onPause={()=>setPaused(!paused)} detailsOpen={detailsOpen} onToggleDetails={()=>setDetailsOpen(!detailsOpen)} onNavigate={go} toggleRef={analyticsToggle} />
+        <aside id="analytics-panel" className="information-panel" ref={analyticsDrawer} aria-label="Analytics details" hidden={!detailsOpen} data-pin-obstacle>
           <div className="drawer-toolbar">
-            {view!=='city'&&<button type="button" className="back-button" onClick={()=>go('city',undefined,false)}><ArrowLeft size={15} /> City overview</button>}
-            <button type="button" className="icon-button drawer-close" aria-label="Close analytics" onClick={()=>setDetailsOpen(false)}><X size={18} /></button>
+            <button type="button" className="icon-button drawer-close" aria-label="Close analytics" onClick={closeAnalytics}><X size={18} /></button>
           </div>
           {view==='city'&&<OverviewPanel period={period} periodKey={periodKey} go={go} />}
+          {(view==='tower'||view==='airport')&&<LandmarkPanel view={view} go={go} />}
           {view==='visitors'&&<VisitorPanel period={period} selected={selectedCheckpoint} onSelect={setSelectedCheckpoint} metric={visitorMetric} setMetric={setVisitorMetric} />}
-          {view==='hotel'&&<HotelPanel period={period} feature={roomFeature} onFeature={setRoomFeature} metric={hotelMetric} setMetric={setHotelMetric} />}
-          {view==='markets'&&<MarketPanel period={period} selected={market} onSelect={setMarket} />}
+          {view==='hotel'&&<HotelPanel period={period} feature={roomFeature} onFeature={(feature)=>showDetail(setRoomFeature,feature)} metric={hotelMetric} setMetric={setHotelMetric} />}
+          {view==='markets'&&<MarketPanel period={period} selected={market} onSelect={(region)=>showDetail(setMarket,region)} />}
         </aside>
-      <section className="kpi-grid" aria-label="Explore key indicators">{kpis.map(([Icon,label,value,note,destination,metric])=><button type="button" key={label} onClick={()=>go(destination,metric)}><span className="kpi-label"><Icon size={14} /> {label}</span><strong>{value}</strong><small>{note}</small></button>)}</section>
+      <section className="kpi-grid" aria-label="Explore key indicators" data-pin-obstacle>{kpis.map(([Icon,label,value,note,exterior,interior,metric])=><button type="button" key={label} onClick={()=>view===interior?go(interior,metric):go(exterior,metric,false)}><span className="kpi-label"><Icon size={14} /> {label}</span><strong>{value}</strong><small>{note}</small></button>)}</section>
       <Sources period={period} dialogRef={sourceDialog} />
     </main>
   </>;
